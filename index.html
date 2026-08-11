@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Capture Deck — live monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #17140f;
+    --panel: #211d17;
+    --panel-2: #2a251c;
+    --line: #3a3327;
+    --text: #ece7da;
+    --muted: #8f8672;
+    --amber: #e8a33d;
+    --amber-dim: #6b5326;
+    --red: #d3574a;
+    --green: #7fae6e;
+    --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+    --font-mono: 'Space Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 600px at 15% -10%, #221e16 0%, var(--bg) 55%),
+      var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    min-height: 100vh;
+  }
+
+  .wrap{ max-width: 880px; margin: 0 auto; padding: 28px 20px 80px; }
+
+  header{
+    display:flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 16px;
+    margin-bottom: 22px;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  h1{
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: 40px;
+    letter-spacing: 0.5px;
+    margin: 0;
+    line-height: 0.95;
+    color: var(--text);
+  }
+  h1 span{ color: var(--amber); }
+
+  .subtitle{
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+
+  .status{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .dot{
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+    box-shadow: 0 0 0 3px transparent;
+    transition: background .2s, box-shadow .2s;
+  }
+  .dot.live{ background: var(--red); box-shadow: 0 0 0 3px rgba(211,87,74,0.18); animation: pulse 1.1s infinite; }
+  .dot.ok{ background: var(--green); box-shadow: 0 0 0 3px rgba(127,174,110,0.18); }
+  @keyframes pulse{ 0%,100%{ opacity:1 } 50%{ opacity:.35 } }
+
+  .console{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 18px;
+  }
+
+  canvas#live{
+    width: 100%;
+    height: 120px;
+    display:block;
+    background: #100e0a;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+  }
+
+  .waiting-overlay{
+    margin-top: 10px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+  }
+
+  .session-line{
+    margin-top: 14px;
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    display:flex;
+    gap: 18px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .session-line b{ color: var(--text); font-weight: normal; }
+
+  button{
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: border-color .15s, color .15s;
+    margin-left: auto;
+  }
+  button:hover{ border-color: var(--amber-dim); color: var(--amber); }
+
+  .rack-label{
+    font-family: var(--font-display);
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 34px 0 12px;
+    display:flex;
+    align-items:center;
+    gap: 10px;
+  }
+  .rack-label::after{
+    content:"";
+    flex:1;
+    height:1px;
+    background: var(--line);
+  }
+
+  #reel-rack{
+    display:flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .reel{
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--amber-dim);
+    border-radius: 2px;
+    padding: 12px 16px;
+    display:flex;
+    align-items:center;
+    gap: 16px;
+    animation: drop-in .28s ease-out;
+  }
+  .reel.pending{ border-left-color: var(--muted); }
+  .reel.saved{ border-left-color: var(--amber); }
+
+  @keyframes drop-in{
+    from{ opacity:0; transform: translateY(-6px); }
+    to{ opacity:1; transform: translateY(0); }
+  }
+
+  .reel-index{
+    font-family: var(--font-display);
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--amber);
+    min-width: 42px;
+  }
+
+  .reel-canvas-wrap{ flex: 1; min-width: 0; }
+  canvas.reel-canvas{
+    width: 100%;
+    height: 46px;
+    display:block;
+    background: #100e0a;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+  }
+
+  .reel-meta{
+    min-width: 150px;
+    font-size: 11px;
+    color: var(--muted);
+    line-height: 1.6;
+    text-align: right;
+  }
+  .reel-meta b{ color: var(--text); font-weight: normal; }
+  .reel-meta .path{
+    display:block;
+    word-break: break-all;
+    color: var(--muted);
+    font-size: 10px;
+    margin-top: 2px;
+  }
+
+  .empty{
+    color: var(--muted);
+    font-size: 12px;
+    padding: 18px 4px;
+    border: 1px dashed var(--line);
+    border-radius: 2px;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>Capture <span>Deck</span></h1>
+      <div class="subtitle">live monitor &middot; watches /ws/capture traffic from pc_client.py</div>
+    </div>
+    <div class="status">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">connecting to server&hellip;</span>
+    </div>
+  </header>
+
+  <div class="console">
+    <canvas id="live"></canvas>
+    <div class="waiting-overlay" id="waitingOverlay">Waiting for a capture client (pc_client.py) to connect and start streaming&hellip;</div>
+
+    <div class="session-line" id="sessionLine" style="display:none">
+      <span>session <b id="sessionId">—</b></span>
+      <span>elapsed <b id="elapsed">0:00</b></span>
+      <span>segments saved <b id="segCount">0</b></span>
+      <button id="clearBtn">Clear rack</button>
+    </div>
+  </div>
+
+  <div class="rack-label">Saved segments</div>
+  <div id="reel-rack">
+    <div class="empty" id="reelEmpty">No segments yet — as pc_client.py's hotkey fires "highlight" events, each saved take will stack up here.</div>
+  </div>
+
+</div>
+
+<script>
+(() => {
+  const MONITOR_WS_URL = `ws://${location.hostname || 'localhost'}:8001/ws/monitor`;
+  const TARGET_SAMPLE_RATE = 16000;
+  const RECONNECT_DELAY_MS = 2000;
+
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const waitingOverlay = document.getElementById('waitingOverlay');
+  const sessionLine = document.getElementById('sessionLine');
+  const sessionIdEl = document.getElementById('sessionId');
+  const elapsedEl = document.getElementById('elapsed');
+  const segCountEl = document.getElementById('segCount');
+  const liveCanvas = document.getElementById('live');
+  const reelRack = document.getElementById('reel-rack');
+  const clearBtn = document.getElementById('clearBtn');
+
+  let ws = null;
+  let elapsedTimer = null;
+  let sessionStartTime = 0;
+  let savedCount = 0;
+  let nextSegmentIndex = 1;
+  let segmentChunks = []; // float32 chunks received since the last highlight/finish boundary
+  const reelByIndex = new Map();
+
+  function setStatus(mode, label) {
+    statusDot.className = 'dot' + (mode ? ' ' + mode : '');
+    statusText.textContent = label;
+  }
+
+  function fmtElapsed(ms) {
+    const s = Math.floor(ms / 1000);
+    const m = Math.floor(s / 60);
+    return `${m}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function sizeCanvas(canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(rect.width * dpr));
+    canvas.height = Math.max(1, Math.round(rect.height * dpr));
+    canvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // draws the most recently received chunk as a scrolling oscilloscope frame
+  function drawLiveChunk(samples) {
+    const ctx = liveCanvas.getContext('2d');
+    const rect = liveCanvas.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.strokeStyle = '#2a251c';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    if (!samples.length) return;
+    ctx.strokeStyle = '#e8a33d';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    const step = w / samples.length;
+    for (let i = 0; i < samples.length; i++) {
+      const x = i * step;
+      const y = h / 2 - samples[i] * (h / 2) * 0.9;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  // draws a static min/max peak waveform for a finished segment into its own canvas
+  function drawPeaks(canvas, samples) {
+    sizeCanvas(canvas);
+    const ctx = canvas.getContext('2d');
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width, h = rect.height;
+    ctx.clearRect(0, 0, w, h);
+
+    if (!samples.length) {
+      ctx.strokeStyle = '#4a4232';
+      ctx.beginPath();
+      ctx.moveTo(0, h / 2);
+      ctx.lineTo(w, h / 2);
+      ctx.stroke();
+      return;
+    }
+
+    const buckets = Math.max(1, Math.floor(w));
+    const perBucket = Math.max(1, Math.floor(samples.length / buckets));
+    ctx.fillStyle = '#e8a33d';
+    for (let x = 0; x < buckets; x++) {
+      let min = 1, max = -1;
+      const start = x * perBucket;
+      const end = Math.min(samples.length, start + perBucket);
+      for (let i = start; i < end; i++) {
+        const v = samples[i];
+        if (v < min) min = v;
+        if (v > max) max = v;
+      }
+      if (end <= start) { min = 0; max = 0; }
+      const y1 = h / 2 - max * (h / 2) * 0.95;
+      const y2 = h / 2 - min * (h / 2) * 0.95;
+      ctx.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+    }
+  }
+
+  function concatChunks(chunks) {
+    const total = chunks.reduce((n, c) => n + c.length, 0);
+    const out = new Float32Array(total);
+    let offset = 0;
+    for (const c of chunks) { out.set(c, offset); offset += c.length; }
+    return out;
+  }
+
+  function addReel(index, samples) {
+    const emptyEl = document.getElementById('reelEmpty');
+    if (emptyEl) emptyEl.remove();
+
+    const reel = document.createElement('div');
+    reel.className = 'reel pending';
+    reel.innerHTML = `
+      <div class="reel-index">${String(index).padStart(2, '0')}</div>
+      <div class="reel-canvas-wrap"><canvas class="reel-canvas"></canvas></div>
+      <div class="reel-meta">
+        <div>duration <b class="dur">${(samples.length / TARGET_SAMPLE_RATE).toFixed(2)}s</b></div>
+        <div class="save-state">saving&hellip;</div>
+        <span class="path"></span>
+      </div>
+    `;
+    reelRack.appendChild(reel); // new visualization goes BELOW the previous ones
+    reelByIndex.set(index, reel);
+
+    const canvas = reel.querySelector('.reel-canvas');
+    requestAnimationFrame(() => drawPeaks(canvas, samples));
+
+    savedCount++;
+    segCountEl.textContent = String(savedCount);
+  }
+
+  function snapshotSegment() {
+    const samples = concatChunks(segmentChunks);
+    segmentChunks = [];
+    const index = nextSegmentIndex++;
+    addReel(index, samples);
+  }
+
+  function resetForNewSession(sessionId) {
+    reelRack.innerHTML = '<div class="empty" id="reelEmpty">No segments yet — as pc_client.py\'s hotkey fires "highlight" events, each saved take will stack up here.</div>';
+    reelByIndex.clear();
+    segmentChunks = [];
+    nextSegmentIndex = 1;
+    savedCount = 0;
+    segCountEl.textContent = '0';
+
+    sessionLine.style.display = 'flex';
+    sessionIdEl.textContent = sessionId || '—';
+    sessionStartTime = Date.now();
+    clearInterval(elapsedTimer);
+    elapsedTimer = setInterval(() => {
+      elapsedEl.textContent = fmtElapsed(Date.now() - sessionStartTime);
+    }, 500);
+  }
+
+  clearBtn.addEventListener('click', () => {
+    reelRack.innerHTML = '<div class="empty" id="reelEmpty">No segments yet — as pc_client.py\'s hotkey fires "highlight" events, each saved take will stack up here.</div>';
+    reelByIndex.clear();
+  });
+
+  function connect() {
+    ws = new WebSocket(MONITOR_WS_URL);
+    ws.binaryType = 'arraybuffer';
+
+    ws.onopen = () => {
+      setStatus('ok', 'connected — waiting for a capture client');
+    };
+
+    ws.onclose = () => {
+      setStatus('', 'disconnected — retrying…');
+      clearInterval(elapsedTimer);
+      setTimeout(connect, RECONNECT_DELAY_MS);
+    };
+
+    ws.onerror = () => {
+      setStatus('', 'connection error');
+    };
+
+    ws.onmessage = (evt) => {
+      if (evt.data instanceof ArrayBuffer) {
+        const samples = new Float32Array(evt.data);
+        segmentChunks.push(samples);
+        drawLiveChunk(samples);
+        setStatus('live', 'streaming');
+        waitingOverlay.style.display = 'none';
+        return;
+      }
+
+      let msg;
+      try { msg = JSON.parse(evt.data); } catch { return; }
+
+      switch (msg.type) {
+        case 'session_start':
+          resetForNewSession(msg.session_id);
+          setStatus('live', 'capture client connected');
+          waitingOverlay.style.display = 'none';
+          break;
+
+        case 'highlight':
+          snapshotSegment();
+          break;
+
+        case 'segment_saved': {
+          const reel = reelByIndex.get(msg.segment);
+          if (reel) {
+            reel.classList.remove('pending');
+            reel.classList.add('saved');
+            const pathEl = reel.querySelector('.path');
+            const durEl = reel.querySelector('.dur');
+            const savingEl = reel.querySelector('.save-state');
+            if (pathEl) pathEl.textContent = msg.path || '(empty, not saved)';
+            if (durEl) durEl.textContent = msg.duration_sec ? `${msg.duration_sec.toFixed(2)}s` : '0.00s';
+            if (savingEl) savingEl.textContent = 'saved';
+          }
+          break;
+        }
+
+        case 'finish':
+          snapshotSegment();
+          break;
+
+        case 'session_end':
+          setStatus('ok', 'session ended — waiting for next capture client');
+          waitingOverlay.style.display = 'block';
+          clearInterval(elapsedTimer);
+          break;
+      }
+    };
+  }
+
+  sizeCanvas(liveCanvas);
+  window.addEventListener('resize', () => sizeCanvas(liveCanvas));
+  connect();
+})();
+</script>
+</body>
+</html>
